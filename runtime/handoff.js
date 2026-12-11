@@ -19,15 +19,15 @@ function fillSlot(receipt, slot) {
   if (field.issue) return { issue: slot.label + " · " + field.issue };
   const issue = valueIssue(slot.shape, field.value);
   if (issue) return { issue: slot.label + " · " + issue };
-  return { entry: { ...slot, port: call.port, value: field.value } };
+  return { entry: { ...slot, port: call.port, basis: receipt.revision, value: field.value } };
 }
 
-export function prepareHandoff(report, approval, receipt, ticket, template) {
+export function prepareHandoff(report, approval, receipt, ticket, template, ledger) {
   if (!receipt) return { ready: false, reasons: ["选择一张已签发的确认单"], values: [] };
   if (!ticket || receipt.ticket !== template.ticket || receipt.ticket !== ticket.id) {
     return { ready: false, reasons: ["所选确认单与交接模板不符"], values: [] };
   }
-  const assessment = classifyReceipt(report, approval, receipt, ticket);
+  const assessment = classifyReceipt(report, approval, receipt, ticket, ledger);
   if (assessment.state !== "active") {
     return { ready: false, reasons: assessment.reasons, values: [] };
   }
@@ -56,8 +56,8 @@ export class HandoffJournal {
     return this.list().find(entry => entry.template === template && entry.receipt === receipt) ?? null;
   }
 
-  save(report, approval, receipt, ticket, template) {
-    const draft = prepareHandoff(report, approval, receipt, ticket, template);
+  save(report, approval, receipt, ticket, template, ledger) {
+    const draft = prepareHandoff(report, approval, receipt, ticket, template, ledger);
     if (!draft.ready) {
       return { status: "blocked", reasons: draft.reasons };
     }
@@ -88,13 +88,21 @@ export class HandoffJournal {
   }
 }
 
-export function recheckHandoff(record, report, approval, register, host) {
+export function recheckHandoff(record, report, approval, register, host, ledger) {
   const template = host.handoffs.find(template => template.id === record.template);
   if (!template) return { current: false, reason: "交接模板已停止使用" };
   const receipt = register.get(record.receipt);
   const ticket = host.tickets.find(ticket => ticket.id === record.ticket);
-  const draft = prepareHandoff(report, approval, receipt, ticket, template);
+  const draft = prepareHandoff(report, approval, receipt, ticket, template, ledger);
   if (!draft.ready) return { current: false, reason: draft.reasons.join("；") };
+  const drift = record.values.find(value => value.basis !== receipt.revision);
+  if (drift) {
+    const recorded = drift.basis === null ? "没有批准依据" : "批准依据记为版次 #" + drift.basis;
+    return {
+      current: false,
+      reason: "栏目「" + drift.label + "」" + recorded + "，与确认单签发版次 #" + receipt.revision + " 不符"
+    };
+  }
   if (canonical(draft.values) !== canonical(record.values)) {
     return { current: false, reason: "栏目来源或值已改变" };
   }

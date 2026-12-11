@@ -144,7 +144,7 @@ export class DeskModel {
     const tickets = new Map(this.workspace.host.tickets.map(ticket => [ticket.id, ticket]));
     return this.register.list().reverse().map(receipt => ({
       receipt,
-      assessment: classifyReceipt(this.report, approval, receipt, tickets.get(receipt.ticket))
+      assessment: classifyReceipt(this.report, approval, receipt, tickets.get(receipt.ticket), this.ledger)
     }));
   }
 

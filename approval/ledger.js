@@ -69,6 +69,10 @@ export class ApprovalLedger {
     return this.history().findLast(row => row.build === build) ?? null;
   }
 
+  chain(build, fromRevision) {
+    return this.history().filter(row => row.build === build && row.revision >= fromRevision);
+  }
+
   revision() {
     return this.history().length;
   }

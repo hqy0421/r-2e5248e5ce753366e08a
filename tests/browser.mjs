@@ -212,6 +212,34 @@ async function drive(protocol, url, version) {
   assert.match(await get('document.querySelector("[aria-label=交接历史]").textContent'), /停止使用/);
   pageChecks.push("existing handoff stopped being usable after layout withdrawal");
 
+  await click("view-audit");
+  await click("approve-layout");
+  const fourthApproval = await save("按原样恢复排版出口");
+  await click("view-history");
+  await click("receipt-2");
+  assert.equal(await get('document.querySelector("#receipt-detail").dataset.state'), "withdrawn");
+  assert.match(await get('document.querySelector("#receipt-detail").textContent'), /曾中断/);
+  await click("receipt-1");
+  assert.equal(await get('document.querySelector("#receipt-detail").dataset.state'), "active");
+  pageChecks.push("re-approving layout as-is left the interrupted receipt invalid");
+  await click("view-handoff");
+  assert.match(await get('document.querySelector("[aria-label=交接历史]").textContent'), /停止使用/);
+  await click("view-confirm");
+  await choose("ticket-select", "layout-review");
+  await click("execute-confirmation");
+  await find('document.querySelector("#confirmation-result")?.dataset.status === "confirmed"', "layout re-confirmation");
+  await click("view-handoff");
+  await choose("handoff-receipt", "3");
+  assert.equal(await get('document.querySelector("#issue-handoff").disabled'), false);
+  await click("issue-handoff");
+  await idle();
+  assert.match(await get('document.querySelector("#notices").textContent'), /已签发交接 #2/);
+  const mixedHistory = await get('document.querySelector("[aria-label=交接历史]").textContent');
+  assert.match(mixedHistory, /仍可使用/);
+  assert.match(mixedHistory, /停止使用/);
+  assert.match(await get('document.querySelector("[aria-label=已签发的交接值]").textContent'), /#4/);
+  pageChecks.push("re-confirmed receipt handed off under the restored approval, record shows its supporting revision");
+
   const responses = protocol.events.filter(event => event.method === "Network.responseReceived")
     .map(event => event.params.response)
     .filter(response => new URL(response.url).pathname.includes("/artifacts/"))
@@ -244,14 +272,18 @@ async function drive(protocol, url, version) {
   await click("view-history");
   await click("receipt-2");
   assert.equal(await get('document.querySelector("#receipt-detail").dataset.state'), "withdrawn");
+  await click("receipt-3");
+  assert.equal(await get('document.querySelector("#receipt-detail").dataset.state'), "active");
   await click("view-handoff");
-  assert.match(await get('document.querySelector("[aria-label=交接历史]").textContent'), /停止使用/);
+  const persistedHistory = await get('document.querySelector("[aria-label=交接历史]").textContent');
+  assert.match(persistedHistory, /停止使用/);
+  assert.match(persistedHistory, /仍可使用/);
   assert.equal(protocol.events.filter(event => event.method === "Runtime.exceptionThrown").length, 0);
   pageChecks.push("reload preserved approval, receipts, and handoff status");
 
   return {
     browser: version.Browser, userAgent: version["User-Agent"], loopback: url,
-    observations: pageChecks, approvals: [firstApproval, secondApproval, thirdApproval],
+    observations: pageChecks, approvals: [firstApproval, secondApproval, thirdApproval, fourthApproval],
     blockedArtifactRequests: 0, titleStartedMs, titleDoneMs, layoutStartedMs, layoutDoneMs,
     resources: layoutResources, networkResponses: responses, uncaughtPageExceptions: exceptions.length
   };
@@ -267,6 +299,7 @@ try {
   server = await listen(resolve(root, "dist"));
   browser = spawn(path, [
     "--headless=new", "--remote-debugging-port=0", "--remote-debugging-address=127.0.0.1",
+    ...(process.env.CHROMIUM_NO_SANDBOX ? ["--no-sandbox"] : []),
     "--disable-background-networking", "--disable-component-update", "--disable-sync",
     "--disable-default-apps", "--no-first-run", "--no-default-browser-check",
     "--disable-crash-reporter", "--user-data-dir=" + directory, "about:blank"

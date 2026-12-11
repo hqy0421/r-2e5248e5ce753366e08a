@@ -25,7 +25,7 @@ export function readHandoffTemplate(raw, path) {
 }
 
 function readHandoffValue(raw, path) {
-  fields(raw, ["id", "label", "call", "port", "member", "shape", "value"], path);
+  fields(raw, ["id", "label", "call", "port", "member", "shape", "value", "basis"], path);
   const slot = readSlot({
     id: raw.id, label: raw.label, call: raw.call,
     member: raw.member, shape: raw.shape
@@ -33,6 +33,7 @@ function readHandoffValue(raw, path) {
   return {
     ...slot,
     port: id(raw.port, path + ".port"),
+    basis: raw.basis === undefined ? null : ordinal(raw.basis, path + ".basis"),
     value: assertValue(slot.shape, raw.value, path + ".value")
   };
 }

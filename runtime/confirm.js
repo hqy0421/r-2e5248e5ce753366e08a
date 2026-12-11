@@ -66,12 +66,38 @@ export class ConfirmationService {
   }
 }
 
-export function classifyReceipt(report, approval, receipt, ticket = null) {
+function continuityReasons(ledger, build, receipt) {
+  const chain = ledger.chain(build, receipt.revision);
+  if (!chain.length || chain[0].revision !== receipt.revision) {
+    return ["确认单签发所依据的批准版次 #" + receipt.revision + " 已不在批准记录中"];
+  }
+  const reasons = [];
+  for (const call of receipt.calls) {
+    const identity = appliedPortKey(call);
+    for (const entry of chain.slice(0, -1)) {
+      const permit = entry.ports.find(port => port.port === call.port);
+      if (!permit) {
+        reasons.push(call.port + " 的批准在版次 #" + entry.revision + " 曾中断");
+        break;
+      }
+      if (appliedPortKey(permit) !== identity) {
+        reasons.push(call.port + " 的批准身份在版次 #" + entry.revision + " 曾与确认记录不符");
+        break;
+      }
+    }
+  }
+  return reasons;
+}
+
+export function classifyReceipt(report, approval, receipt, ticket = null, ledger = null) {
   if (receipt.build !== report.build || receipt.key !== report.key) {
     return { state: "foreign", reasons: ["确认单属于另一审计构建"] };
   }
   if (!approval) {
     return { state: "withdrawn", reasons: ["当前没有可用批准范围"] };
+  }
+  if (!ledger) {
+    throw new Error("复核确认单需要批准记录");
   }
   const reasons = [];
   for (const call of receipt.calls) {
@@ -82,6 +108,7 @@ export function classifyReceipt(report, approval, receipt, ticket = null) {
       reasons.push(call.port + " 的批准身份已改变");
     }
   }
+  reasons.push(...continuityReasons(ledger, report.build, receipt));
   if (ticket) {
     const plan = planTicket(report, approval, ticket);
     if (!plan.ready) reasons.push(...explainPlan(plan));

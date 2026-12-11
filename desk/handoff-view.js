@@ -12,6 +12,7 @@ function sourceRows(template, draft) {
       slot.label,
       node("span", {}, codeText(slot.call), slot.member ? " / " + slot.member : ""),
       describeShape(slot.shape),
+      value ? "#" + value.basis : "—",
       value ? codeText(canonical(value.value)) : "—"
     ];
   });
@@ -49,7 +50,7 @@ function handoffEditor(state) {
       optionList(receiptOptions(state), String(state.selectedReceipt ?? "")))
   ));
   section.append(
-    gridTable(["编辑栏位", "来源", "类型", "已确认值"], sourceRows(template, draft), "交接栏位"),
+    gridTable(["编辑栏位", "来源", "类型", "批准版次", "已确认值"], sourceRows(template, draft), "交接栏位"),
     node("div", { class: "ticket-state" },
       badge(draft.ready ? "可交接" : "待满足", draft.ready ? "good" : "bad"),
       button("签发交接", "issue-handoff", {
@@ -67,9 +68,10 @@ function recordedFields(record) {
   const rows = record.values.map(value => [
     value.label,
     codeText(value.port),
+    value.basis === null ? "—" : "#" + value.basis,
     codeText(canonical(value.value))
   ]);
-  return details("看已签发的值", gridTable(["栏目", "确认出口", "值"], rows, "已签发的交接值"));
+  return details("看已签发的值", gridTable(["栏目", "确认出口", "批准版次", "值"], rows, "已签发的交接值"));
 }
 
 function handoffHistory(state) {
